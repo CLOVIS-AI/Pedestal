@@ -280,6 +280,8 @@ fun SuiteDsl.testEmptySetValidity(
 	}
 
 	test("Elements out of bound should not be contained") {
+		check(-1 !in set())
+		check(-100 !in set())
 		check(maxSize !in set())
 		check(maxSize + 1 !in set())
 		check(maxSize + 2 !in set())
@@ -322,6 +324,8 @@ fun SuiteDsl.testFullSetValidity(
 	}
 
 	test("Elements out of bound should not be contained") {
+		check(-1 !in set())
+		check(-100 !in set())
 		check(maxSize !in set())
 		check(maxSize + 1 !in set())
 		check(maxSize + 2 !in set())

@@ -40,7 +40,7 @@ value class BitSet32 internal constructor(internal val value: Int) : Set<Int> {
 		value == 0
 
 	override fun contains(element: Int): Boolean {
-		if (element >= 32)
+		if (element !in 0..31)
 			return false
 
 		val rank = 1 shl element
