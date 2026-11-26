@@ -14,13 +14,15 @@
  * limitations under the License.
  */
 
-@file:OptIn(ExperimentalParameterizeApi::class)
+@file:OptIn(ExperimentalEnumSetApi::class)
 
 package opensavvy.enumset.datatypes
 
-import com.benwoodworth.parameterize.ExperimentalParameterizeApi
 import com.benwoodworth.parameterize.parameterOf
 import com.benwoodworth.parameterize.parameterize
+import opensavvy.enumset.BitSet32
+import opensavvy.enumset.ExperimentalEnumSetApi
+import opensavvy.enumset.MutableBitSet32
 import opensavvy.prepared.suite.Prepared
 import opensavvy.prepared.suite.SuiteDsl
 import opensavvy.prepared.suite.TestDsl
@@ -157,6 +159,87 @@ fun SuiteDsl.testSetValidity(
 			create(Array(maxSize) { it })
 		}
 		testFullSetValidity(name, 32, set)
+	}
+
+	suite("Equals and hashCode") {
+		parameterize {
+			val itemCount by parameterOf(0, 1, 2, maxSize / 2, maxSize)
+
+			/**
+			 * A set of size `itemCount` with random items.
+			 *
+			 * This is a standard set, used as a control for this test.
+			 */
+			val hashSet by prepared {
+				val allItems = (0..<maxSize).toMutableList()
+				random.use { allItems.shuffle() }
+
+				val items = HashSet<Int>()
+				repeat(itemCount) {
+					items.add(allItems.removeLast())
+				}
+
+				items
+			}
+
+			/**
+			 * The test implementation we want to test, with the same content as `hashSet`.
+			 */
+			val testedSet by prepared {
+				create(hashSet().toTypedArray())
+			}
+
+			test("Equals") {
+				check(hashSet() == testedSet())
+				check(testedSet() == hashSet())
+				check(testedSet() == hashSet().toSet())
+			}
+
+			test("Equals: fast-paths") {
+				check(testedSet() == testedSet())
+				check(testedSet() == create(hashSet().toTypedArray()))
+				check(testedSet() == BitSet32.of(hashSet()))
+				check(testedSet() == MutableBitSet32(hashSet()))
+				check(!testedSet().equals(null))
+				check(!testedSet().equals(Any()))
+				check(!testedSet().equals("not a set"))
+			}
+
+			test("HashCode") {
+				check(hashSet().hashCode() == testedSet().hashCode())
+			}
+
+			if (itemCount > 0) {
+				test("Inequality: different sizes") {
+					val smallerSet = hashSet().toMutableSet()
+					val removed = smallerSet.first()
+					smallerSet.remove(removed)
+
+					check(testedSet() != smallerSet)
+					check(smallerSet != testedSet())
+				}
+
+				test("Inequality: non-Int elements") {
+					val stringSet = hashSet().map { it.toString() }.toSet()
+					check(testedSet() != stringSet)
+					check(stringSet != testedSet())
+				}
+			}
+
+			if (itemCount in 1..<maxSize) {
+				test("Inequality: same size, different elements") {
+					val allItems = (0..<maxSize).toSet()
+					val available = allItems - hashSet()
+					val modifiedSet = hashSet().toMutableSet()
+					val removed = modifiedSet.first()
+					modifiedSet.remove(removed)
+					modifiedSet.add(available.first())
+
+					check(testedSet() != modifiedSet)
+					check(modifiedSet != testedSet())
+				}
+			}
+		}
 	}
 }
 
@@ -463,6 +546,46 @@ fun SuiteDsl.testMutableSetValidity(
 			check(!set.retainAll(setOf(5, 7, 9)))
 			check(!set.isEmpty())
 			check(set.size == 3)
+		}
+	}
+
+	suite("Mutation impact on equals and hashCode") {
+		test("Add element changes equality and hashCode") {
+			val mut = create(arrayOf(1, 2))
+			val original = setOf(1, 2)
+			val updated = setOf(1, 2, 3)
+
+			check(mut == original)
+			check(original == mut)
+			check(mut.hashCode() == original.hashCode())
+
+			mut.add(3)
+
+			check(mut != original)
+			check(original != mut)
+			check(mut == updated)
+			check(updated == mut)
+			check(mut.hashCode() == updated.hashCode())
+		}
+
+		test("Remove element changes equality and hashCode") {
+			val mut = create(arrayOf(1, 2, 3))
+			val target = setOf(1, 3)
+
+			mut.remove(2)
+
+			check(mut == target)
+			check(target == mut)
+			check(mut.hashCode() == target.hashCode())
+		}
+
+		test("Clear resets equality and hashCode") {
+			val mut = create(arrayOf(1, 2, 3))
+			mut.clear()
+
+			check(mut == emptySet<Int>())
+			check(emptySet<Int>() == mut)
+			check(mut.hashCode() == 0)
 		}
 	}
 }

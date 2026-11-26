@@ -53,6 +53,28 @@ value class BitSet32 internal constructor(internal val value: Int) : Set<Int> {
 	override fun containsAll(elements: Collection<Int>): Boolean =
 		elements.all { contains(it) } // Can probably be made faster in the future
 
+	@Suppress("RESERVED_MEMBER_INSIDE_VALUE_CLASS")
+	override fun equals(other: Any?): Boolean {
+		if (other !is Set<*>) return false
+		if (other is BitSet32) return this.value == other.value
+		if (other is MutableBitSet32) return other.equals(this)
+		if (this.size != other.size) return false
+
+		return other.all { it is Int && this.contains(it) }
+	}
+
+	@Suppress("RESERVED_MEMBER_INSIDE_VALUE_CLASS")
+	override fun hashCode(): Int {
+		var sum = 0
+		var remaining = value
+		while (remaining != 0) {
+			val bit = remaining.countTrailingZeroBits()
+			sum += bit
+			remaining = remaining and (remaining - 1)
+		}
+		return sum
+	}
+
 	override fun toString(): String {
 		if (value == 0) return "[]"
 
@@ -314,8 +336,12 @@ class MutableBitSet32 internal constructor(private var storage: BitSet32) : Muta
 
 	override fun hashCode(): Int = storage.hashCode()
 
-	override fun equals(other: Any?): Boolean =
-		other is MutableBitSet32 && storage == other.storage
+	override fun equals(other: Any?): Boolean {
+		if (other === this) return true
+		if (other is BitSet32) return storage == other
+		if (other is MutableBitSet32) return storage == other.storage
+		return storage == other
+	}
 
 	override fun toString() = storage.toString()
 
