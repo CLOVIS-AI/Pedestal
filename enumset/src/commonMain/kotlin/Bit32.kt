@@ -338,9 +338,7 @@ class MutableBitSet32 internal constructor(private var storage: BitSet32) : Muta
 	/**
 	 * Creates a [MutableBitSet32] that contains the specified [elements].
 	 */
-	constructor(elements: Iterable<Int>) : this() {
-		addAll(elements)
-	}
+	constructor(elements: Iterable<Int>) : this(BitSet32.of(elements))
 
 	override val size: Int
 		get() = storage.size
