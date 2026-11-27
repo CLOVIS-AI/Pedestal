@@ -896,6 +896,41 @@ fun SuiteDsl.testMutableSetValidity(
 	}
 
 	suite("retainAll") {
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, 12, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val retainingSize by parameterOf(0, 1, 4)
+
+			val retainingValues by prepared {
+				buildSetOfSize(retainingSize, maxSize)
+			}
+
+			val retainingSet by parameterOf(
+				prepared("set of any type") {
+					retainingValues()
+				},
+				prepared("set of same type") {
+					create(retainingValues().toTypedArray())
+				}
+			)
+
+			test("Retaining $retainingSize elements in a set of size $currentSize (${retainingSet.name})") {
+				val set = set()
+
+				val willBeRemoved = set.filter { it !in retainingSet() }
+
+				check(set.retainAll(retainingSet()) == willBeRemoved.isNotEmpty())
+				check(set.size == currentSize - willBeRemoved.size)
+				for (element in set) {
+					check(element in retainingSet())
+				}
+			}
+		}
+
 		test("Remove all elements") {
 			val set = create(arrayOf(5, 7, 9))
 
