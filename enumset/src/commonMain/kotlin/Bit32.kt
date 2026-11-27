@@ -323,10 +323,12 @@ value class BitSet32 internal constructor(internal val value: Int) : BitSet {
  *
  * Instances of this class are not thread-safe.
  *
+ * Elements in this set are always sorted.
+ *
  * @see BitSet32 Immutable alternative.
  */
 @ExperimentalEnumSetApi
-class MutableBitSet32 internal constructor(private var storage: BitSet32) : MutableSet<Int> {
+class MutableBitSet32 internal constructor(private var storage: BitSet32) : MutableSet<Int>, BitSet {
 
 	/**
 	 * Creates an empty [MutableBitSet32].
@@ -354,6 +356,106 @@ class MutableBitSet32 internal constructor(private var storage: BitSet32) : Muta
 
 	override fun iterator(): MutableIterator<Int> =
 		MutableBitSet32Iterator(this)
+
+	/**
+	 * Returns a set containing all elements of the original set and the given [other] collection,
+	 * which aren't already in this set.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	operator fun plus(other: BitSet32): BitSet32 =
+		storage + other
+
+	/**
+	 * Returns a set containing all elements of the original set and the given [other] collection,
+	 * which aren't already in this set.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	operator fun plus(other: MutableBitSet32): BitSet32 =
+		storage + other.toSet()
+
+	/**
+	 * Returns a set containing all elements of the original set and the given [other] collection,
+	 * which aren't already in this set.
+	 *
+	 * The returned set does not guarantee any specific iteration order.
+	 */
+	override operator fun plus(other: Iterable<Int>): Set<Int> =
+		storage + other
+
+	/**
+	 * Returns a set containing all elements of the original set except the elements contained in the given [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	operator fun minus(other: BitSet32): BitSet32 =
+		storage - other
+
+	/**
+	 * Returns a set containing all elements of the original set except the elements contained in the given [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	operator fun minus(other: MutableBitSet32): BitSet32 =
+		storage - other.toSet()
+
+	/**
+	 * Returns a set containing all elements of the original set except the elements contained in the given [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	override operator fun minus(other: Iterable<Int>): BitSet32 =
+		storage - other
+
+	/**
+	 * Returns a set containing elements of this collection that are also contained in the specified [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	infix fun intersect(other: BitSet32): BitSet32 =
+		storage intersect other
+
+	/**
+	 * Returns a set containing elements of this collection that are also contained in the specified [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	infix fun intersect(other: MutableBitSet32): BitSet32 =
+		storage intersect other.toSet()
+
+	/**
+	 * Returns a set containing elements of this collection that are also contained in the specified [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	override infix fun intersect(other: Iterable<Int>): BitSet32 =
+		storage intersect other
+
+	/**
+	 * Returns a set containing all distinct elements from both collections.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	infix fun union(other: BitSet32): BitSet32 =
+		this + other
+
+	/**
+	 * Returns a set containing all distinct elements from both collections.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	infix fun union(other: MutableBitSet32): BitSet32 =
+		this + other
+
+	/**
+	 * Returns a set containing all distinct elements from both collections.
+	 *
+	 * The returned set does not guarantee any specific iteration order.
+	 */
+	override infix fun union(other: Iterable<Int>): Set<Int> =
+		this + other
+
 
 	private class MutableBitSet32Iterator(
 		private val set: MutableBitSet32,
