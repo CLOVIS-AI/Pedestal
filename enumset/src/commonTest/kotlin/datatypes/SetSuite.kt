@@ -20,6 +20,7 @@ package opensavvy.enumset.datatypes
 
 import com.benwoodworth.parameterize.parameterOf
 import com.benwoodworth.parameterize.parameterize
+import opensavvy.enumset.BitSet
 import opensavvy.enumset.BitSet32
 import opensavvy.enumset.ExperimentalEnumSetApi
 import opensavvy.enumset.MutableBitSet32
@@ -27,6 +28,7 @@ import opensavvy.prepared.suite.Prepared
 import opensavvy.prepared.suite.SuiteDsl
 import opensavvy.prepared.suite.TestDsl
 import opensavvy.prepared.suite.assertions.checkThrows
+import opensavvy.prepared.suite.assertions.log
 import opensavvy.prepared.suite.prepared
 import opensavvy.prepared.suite.random.nextInt
 import opensavvy.prepared.suite.random.random
@@ -329,6 +331,371 @@ fun SuiteDsl.testFullSetValidity(
 		check(maxSize !in set())
 		check(maxSize + 1 !in set())
 		check(maxSize + 2 !in set())
+	}
+}
+
+fun SuiteDsl.testBitSetValidity(
+	name: String,
+	maxSize: Int,
+	create: (Array<Int>) -> BitSet,
+) = suite("BitSet $name") {
+	testSetValidity(name, maxSize, create)
+
+	suite("plus operator (+)") {
+		test("Disjoint sets union") {
+			val a = create(arrayOf(0, 1))
+			val b = create(arrayOf(2, maxSize - 1))
+			val result = a + b
+			check(result == create(arrayOf(0, 1, 2, maxSize - 1)))
+			check(result.size == 4)
+		}
+
+		test("Overlapping sets union") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(maxSize / 4, maxSize / 2))
+			val result = a + b
+			check(result == create(arrayOf(0, maxSize / 4, maxSize / 2)))
+			check(result.size == 3)
+		}
+
+		test("Union with subset produces same set") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(maxSize / 4))
+			check(a + b == a)
+		}
+
+		test("Union with empty set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check(a + empty == a)
+			check(empty + a == a)
+			check(empty + empty == empty)
+		}
+
+		test("Union with full set") {
+			val full = create(Array(maxSize) { it })
+			val a = create(arrayOf(0, maxSize / 4))
+			check(a + full == full)
+			check(full + a == full)
+			check(full + full == full)
+		}
+
+		test("Commutativity") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			val b = create(arrayOf(maxSize / 4, (maxSize * 3) / 4, maxSize - 1))
+			check(a + b == b + a)
+		}
+
+		test("Self union (idempotence)") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			check(a + a == a)
+		}
+
+		test("Union with generic Set<Int>") {
+			val a = create(arrayOf(0, 1))
+			val b = setOf(2, maxSize - 1)
+			check(a + b == setOf(0, 1, 2, maxSize - 1))
+			check((a + b).size == 4)
+		}
+
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, maxSize / 2, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val addingSize by parameterOf(0, 1, 4)
+
+			val addingValues by prepared {
+				buildSetOfSize(addingSize, maxSize)
+			}
+
+			val addingSet by parameterOf(
+				prepared("set of any type") {
+					addingValues()
+				},
+				prepared("set of same type") {
+					create(addingValues().toTypedArray())
+				}
+			)
+
+			test("Adding $addingSize elements to a set of size $currentSize (${addingSet.name})") {
+				val set = set()
+				val result = log(set + addingSet())
+				val expected = log(set.toSet() + addingSet())
+
+				check(result == expected)
+				check(result.size == expected.size)
+			}
+		}
+	}
+
+	suite("minus operator (-)") {
+		test("Disjoint sets difference") {
+			val a = create(arrayOf(0, 1))
+			val b = create(arrayOf(2, maxSize - 1))
+			check(a - b == a)
+		}
+
+		test("Overlapping sets difference") {
+			val a = create(arrayOf(0, maxSize / 4, maxSize - 1))
+			val b = create(arrayOf(maxSize / 4, maxSize / 2))
+			check(a - b == create(arrayOf(0, maxSize - 1)))
+		}
+
+		test("Subtracting identical set produces empty set") {
+			val a = create(arrayOf(0, maxSize / 4, maxSize - 1))
+			check(a - a == create(emptyArray()))
+		}
+
+		test("Subtracting from empty set produces empty set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check(empty - a == empty)
+		}
+
+		test("Subtracting empty set produces original set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check(a - empty == a)
+		}
+
+		test("Subtracting full set produces empty set") {
+			val full = create(Array(maxSize) { it })
+			val a = create(arrayOf(0, maxSize / 4))
+			check(a - full == create(emptyArray()))
+		}
+
+		test("Subtracting from full set") {
+			val full = create(Array(maxSize) { it })
+			val result = full - create(arrayOf(0, maxSize - 1))
+			check(result.size == maxSize - 2)
+			check(0 !in result && (maxSize - 1) !in result)
+			check(1 in result && (maxSize - 2) in result)
+		}
+
+		test("Subtracting generic Set with out-of-range elements") {
+			val a = create(arrayOf(0, 1, 2))
+			val result = a - setOf(1, -1, maxSize, 100)
+			check(result == create(arrayOf(0, 2)))
+		}
+
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, maxSize / 2, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val removingSize by parameterOf(0, 1, 4)
+
+			val removingValues by prepared {
+				buildSetOfSize(removingSize, maxSize)
+			}
+
+			val removingSet by parameterOf(
+				prepared("set of any type") {
+					removingValues()
+				},
+				prepared("set of same type") {
+					create(removingValues().toTypedArray())
+				}
+			)
+
+			test("Removing $removingSize elements from a set of size $currentSize (${removingSet.name})") {
+				val set = set()
+				val result = set - removingSet()
+				val expected = set.toSet() - removingSet()
+
+				check(result == expected)
+				check(result.size == expected.size)
+			}
+		}
+	}
+
+	suite("intersect") {
+		test("Disjoint sets intersection is empty") {
+			val a = create(arrayOf(0, 1))
+			val b = create(arrayOf(2, maxSize - 1))
+			check((a intersect b) == create(emptyArray()))
+		}
+
+		test("Overlapping sets intersection") {
+			val a = create(arrayOf(0, maxSize / 4, maxSize - 1))
+			val b = create(arrayOf(maxSize / 4, maxSize / 2, maxSize - 1))
+			check((a intersect b) == create(arrayOf(maxSize / 4, maxSize - 1)))
+		}
+
+		test("Intersecting superset produces original set") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(0, maxSize / 4, maxSize / 2))
+			check((a intersect b) == a)
+		}
+
+		test("Intersecting with empty set produces empty set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check((a intersect empty) == empty)
+			check((empty intersect a) == empty)
+			check((empty intersect empty) == empty)
+		}
+
+		test("Intersecting with full set produces original set") {
+			val full = create(Array(maxSize) { it })
+			val a = create(arrayOf(0, maxSize - 1))
+			check((a intersect full) == a)
+			check((full intersect a) == a)
+			check((full intersect full) == full)
+		}
+
+		test("Commutativity") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			val b = create(arrayOf(maxSize / 4, (maxSize * 3) / 4, maxSize - 1))
+			check((a intersect b) == (b intersect a))
+		}
+
+		test("Self intersection (idempotence)") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			check((a intersect a) == a)
+		}
+
+		test("Intersecting generic Set with out-of-range elements") {
+			val a = create(arrayOf(0, 1, 2))
+			val result = a intersect setOf(1, 2, -1, maxSize, 100)
+			check(result == create(arrayOf(1, 2)))
+		}
+
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, maxSize / 2, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val retainingSize by parameterOf(0, 1, 4)
+
+			val retainingValues by prepared {
+				buildSetOfSize(retainingSize, maxSize)
+			}
+
+			val retainingSet by parameterOf(
+				prepared("set of any type") {
+					retainingValues()
+				},
+				prepared("set of same type") {
+					create(retainingValues().toTypedArray())
+				}
+			)
+
+			test("Retaining $retainingSize elements in a set of size $currentSize (${retainingSet.name})") {
+				val set = set()
+				val result = set intersect retainingSet()
+				val expected = set.toSet() intersect retainingSet()
+
+				check(result == expected)
+				check(result.size == expected.size)
+			}
+		}
+	}
+
+	suite("union") {
+		test("Disjoint sets union") {
+			val a = create(arrayOf(0, 1))
+			val b = create(arrayOf(2, maxSize - 1))
+			val result = a union b
+			check(result == create(arrayOf(0, 1, 2, maxSize - 1)))
+			check(result.size == 4)
+		}
+
+		test("Overlapping sets union") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(maxSize / 4, maxSize / 2))
+			val result = a union b
+			check(result == create(arrayOf(0, maxSize / 4, maxSize / 2)))
+			check(result.size == 3)
+		}
+
+		test("Union with subset produces same set") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(maxSize / 4))
+			check((a union b) == a)
+		}
+
+		test("Union with empty set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check((a union empty) == a)
+			check((empty union a) == a)
+			check((empty union empty) == empty)
+		}
+
+		test("Union with full set") {
+			val full = create(Array(maxSize) { it })
+			val a = create(arrayOf(0, maxSize / 4))
+			check((a union full) == full)
+			check((full union a) == full)
+			check((full union full) == full)
+		}
+
+		test("Commutativity") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			val b = create(arrayOf(maxSize / 4, (maxSize * 3) / 4, maxSize - 1))
+			check((a union b) == (b union a))
+		}
+
+		test("Self union (idempotence)") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			check((a union a) == a)
+		}
+
+		test("Union with generic Set<Int>") {
+			val a = create(arrayOf(0, 1))
+			val b = setOf(2, maxSize - 1)
+			val result = a union b
+			check(result == setOf(0, 1, 2, maxSize - 1))
+			check(result.size == 4)
+		}
+
+		test("Union with generic Iterable with out-of-range elements") {
+			val a = create(arrayOf(0, 1))
+			val b = listOf(2, -1, maxSize, 100)
+			val result = a union b
+			check(result == setOf(0, 1, 2, -1, maxSize, 100))
+			check(result.size == 6)
+		}
+
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, maxSize / 2, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val addingSize by parameterOf(0, 1, 4)
+
+			val addingValues by prepared {
+				buildSetOfSize(addingSize, maxSize)
+			}
+
+			val addingSet by parameterOf(
+				prepared("set of any type") {
+					addingValues()
+				},
+				prepared("set of same type") {
+					create(addingValues().toTypedArray())
+				}
+			)
+
+			test("Adding $addingSize elements to a set of size $currentSize (${addingSet.name})") {
+				val set = set()
+				val result = set union addingSet()
+				val expected = set.toSet() union addingSet()
+
+				check(result == expected)
+				check(result.size == expected.size)
+			}
+		}
 	}
 }
 

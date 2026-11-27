@@ -27,11 +27,13 @@ import kotlin.jvm.JvmInline
  * - Operations on a single element execute in `O(1)`.
  * - Memory usage is `O(1)`: exactly 32 bits when unboxed.
  *
+ * Elements in this set are always sorted.
+ *
  * @see MutableBitSet32 Mutable alternative.
  */
 @ExperimentalEnumSetApi
 @JvmInline
-value class BitSet32 internal constructor(internal val value: Int) : Set<Int> {
+value class BitSet32 internal constructor(internal val value: Int) : BitSet {
 
 	override val size: Int
 		get() = value.countOneBits()
@@ -52,6 +54,117 @@ value class BitSet32 internal constructor(internal val value: Int) : Set<Int> {
 
 	override fun containsAll(elements: Collection<Int>): Boolean =
 		elements.all { contains(it) } // Can probably be made faster in the future
+
+	/**
+	 * Returns a set containing all elements of the original set and the given [other] collection,
+	 * which aren't already in this set.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	operator fun plus(other: BitSet32): BitSet32 =
+		BitSet32(value or other.value)
+
+	/**
+	 * Returns a set containing all elements of the original set and the given [other] collection,
+	 * which aren't already in this set.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	operator fun plus(other: MutableBitSet32): BitSet32 =
+		this + other.toSet()
+
+	/**
+	 * Returns a set containing all elements of the original set and the given [other] collection,
+	 * which aren't already in this set.
+	 *
+	 * The returned set does not guarantee any specific iteration order.
+	 */
+	override operator fun plus(other: Iterable<Int>): Set<Int> = when (other) {
+		is BitSet32 -> this + other
+		is MutableBitSet32 -> this + other
+		else -> HashSet<Int>(this.size).apply {
+			addAll(this@BitSet32)
+			addAll(other)
+		}
+	}
+
+	/**
+	 * Returns a set containing all elements of the original set except the elements contained in the given [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	operator fun minus(other: BitSet32): BitSet32 =
+		BitSet32(value and other.value.inv())
+
+	/**
+	 * Returns a set containing all elements of the original set except the elements contained in the given [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	operator fun minus(other: MutableBitSet32): BitSet32 =
+		this - other.toSet()
+
+	/**
+	 * Returns a set containing all elements of the original set except the elements contained in the given [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	override operator fun minus(other: Iterable<Int>): BitSet32 = when (other) {
+		is BitSet32 -> this - other
+		is MutableBitSet32 -> this - other
+		else -> this - skippingOutOfRange(other)
+	}
+
+	/**
+	 * Returns a set containing elements of this collection that are also contained in the specified [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	infix fun intersect(other: BitSet32): BitSet32 =
+		BitSet32(value and other.value)
+
+	/**
+	 * Returns a set containing elements of this collection that are also contained in the specified [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	infix fun intersect(other: MutableBitSet32): BitSet32 =
+		this intersect other.toSet()
+
+	/**
+	 * Returns a set containing elements of this collection that are also contained in the specified [other] collection.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	override infix fun intersect(other: Iterable<Int>): BitSet32 = when {
+		other is BitSet32 -> this intersect other
+		other is MutableBitSet32 -> this intersect other
+		else -> this intersect skippingOutOfRange(other)
+	}
+
+	/**
+	 * Returns a set containing all distinct elements from both collections.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	infix fun union(other: BitSet32): BitSet32 =
+		this + other
+
+	/**
+	 * Returns a set containing all distinct elements from both collections.
+	 *
+	 * The returned set guarantees sorted iteration order.
+	 */
+	infix fun union(other: MutableBitSet32): BitSet32 =
+		this + other
+
+	/**
+	 * Returns a set containing all distinct elements from both collections.
+	 *
+	 * The returned set does not guarantee any specific iteration order.
+	 */
+	override infix fun union(other: Iterable<Int>): Set<Int> =
+		this + other
 
 	@Suppress("RESERVED_MEMBER_INSIDE_VALUE_CLASS")
 	override fun equals(other: Any?): Boolean {
@@ -174,6 +287,21 @@ value class BitSet32 internal constructor(internal val value: Int) : Set<Int> {
 
 			for (element in elements) {
 				require(element in 0..31) { "BitSet32 cannot contain the element $element which is out of range" }
+				val rank = 1 shl element
+				value = value or rank
+			}
+
+			return BitSet32(value)
+		}
+
+		@ExperimentalEnumSetApi
+		internal fun skippingOutOfRange(elements: Iterable<Int>): BitSet32 {
+			var value = 0
+
+			for (element in elements) {
+				if (element !in 0..31)
+					continue
+
 				val rank = 1 shl element
 				value = value or rank
 			}
