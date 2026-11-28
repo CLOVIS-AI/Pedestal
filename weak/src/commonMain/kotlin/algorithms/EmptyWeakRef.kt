@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025, OpenSavvy and contributors.
+ * Copyright (c) 2024-2026, OpenSavvy and contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,10 +16,16 @@
 
 package opensavvy.pedestal.weak.algorithms
 
+import opensavvy.pedestal.weak.ExperimentalWeakApi
 import opensavvy.pedestal.weak.WeakRef
 
 private object EmptyWeakRefImpl : WeakRef<Nothing> {
 	override fun read(): Nothing? = null
+
+	@ExperimentalWeakApi
+	override fun clear() {
+		// Nothing to clear
+	}
 
 	override fun toString() = "EmptyWeakRef"
 }

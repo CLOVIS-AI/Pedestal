@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025, OpenSavvy and contributors.
+ * Copyright (c) 2024-2026, OpenSavvy and contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -90,6 +90,20 @@ interface WeakRef<out T> {
 	@ExperimentalWeakApi
 	fun isNotEmpty(): Boolean =
 		!isEmpty()
+
+	/**
+	 * Clears this weak reference.
+	 *
+	 * Calling this method manually clears the referenced value from this weak reference,
+	 * as if it had been garbage-collected. Subsequent calls to [read] return `null`.
+	 *
+	 * Calling this method does not guarantee that the value is garbage-collected immediately,
+	 * only that this reference will no longer refer to it.
+	 *
+	 * @see read Read the current value.
+	 */
+	@ExperimentalWeakApi
+	fun clear()
 
 	companion object
 }

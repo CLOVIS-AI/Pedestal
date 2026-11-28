@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025, OpenSavvy and contributors.
+ * Copyright (c) 2024-2026, OpenSavvy and contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -26,6 +26,11 @@ private class JavaReferenceHolder<T>(
 
 	override fun read(): T? =
 		reference.get()
+
+	@ExperimentalWeakApi
+	override fun clear() {
+		reference.clear()
+	}
 
 	override fun toString(): String =
 		reference.toString()
