@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, OpenSavvy and contributors.
+ * Copyright (c) 2025-2026, OpenSavvy and contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package opensavvy.pedestal.weak
 
@@ -28,13 +30,18 @@ private external class JsWeakRef {
 private class WrappedWeakRef<T : Any>(
 	target: T,
 ) : WeakRef<T> {
-	val js = JsWeakRef(target.toJsReference())
+	private var js: JsWeakRef? = JsWeakRef(target.toJsReference())
 
 	override fun read(): T? =
-		js.deref()?.unsafeCast<JsReference<T>>()?.get()
+		js?.deref()?.unsafeCast<JsReference<T>>()?.get()
+
+	@ExperimentalWeakApi
+	override fun clear() {
+		js = null
+	}
 
 	override fun toString() =
-		js.toString()
+		js?.toString() ?: "[object WeakRef]"
 }
 
 /**

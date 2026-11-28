@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025, OpenSavvy and contributors.
+ * Copyright (c) 2024-2026, OpenSavvy and contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -36,7 +36,8 @@ class FakeWeakRef<T>(
 	override fun read(): T? =
 		value
 
-	fun clear() {
+	@ExperimentalWeakApi
+	override fun clear() {
 		value = null
 	}
 
@@ -53,6 +54,6 @@ class FakeWeakRef<T>(
 	}
 
 	override fun hashCode(): Int {
-		return value?.hashCode() ?: 0
+		return value.hashCode()
 	}
 }

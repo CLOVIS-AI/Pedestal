@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025, OpenSavvy and contributors.
+ * Copyright (c) 2024-2026, OpenSavvy and contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -22,14 +22,19 @@ private class JsWeakRef<T : Any>(
 	value: T
 ) : WeakRef<T> {
 
-	private val reference = js.memory.WeakRef(value)
+	private var reference: js.memory.WeakRef<T>? = js.memory.WeakRef(value)
 
 	override fun read(): T? =
-		reference.deref()
+		reference?.deref()
 			.takeIf { it != undefined }
 
+	@ExperimentalWeakApi
+	override fun clear() {
+		reference = null
+	}
+
 	override fun toString(): String =
-		reference.toString()
+		reference?.toString() ?: "[object WeakRef]"
 }
 
 /**
