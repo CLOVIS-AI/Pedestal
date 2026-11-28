@@ -223,9 +223,7 @@ value class BitSet32 internal constructor(internal val value: Int) : BitSet {
 		}
 
 		override fun next(): Int {
-			check(index < 32) { "Impossible state: 'next()' was called after this iterator reached the end of the set" }
-
-			if (index !in set) {
+			if (!hasNext()) {
 				throw NoSuchElementException()
 			}
 
@@ -454,7 +452,6 @@ class MutableBitSet32 internal constructor(private var storage: BitSet32) : Muta
 	override infix fun union(other: Iterable<Int>): Set<Int> =
 		this + other
 
-
 	private class MutableBitSet32Iterator(
 		private val set: MutableBitSet32,
 	) : MutableIterator<Int> {
@@ -472,9 +469,7 @@ class MutableBitSet32 internal constructor(private var storage: BitSet32) : Muta
 		}
 
 		override fun next(): Int {
-			check(index < 32) { "Impossible state: 'next()' was called after this iterator reached the end of the set" }
-
-			if (index !in set) {
+			if (!hasNext()) {
 				throw NoSuchElementException()
 			}
 

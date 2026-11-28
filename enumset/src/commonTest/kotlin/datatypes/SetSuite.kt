@@ -139,6 +139,13 @@ fun SuiteDsl.testSetValidity(
 			check(!iter.hasNext())
 		}
 
+		test("next() should return sparse elements without hasNext()") {
+			val iter = create(arrayOf(5, 7)).iterator()
+
+			check(iter.next() == 5)
+			check(iter.next() == 7)
+		}
+
 		test("All the elements should be contained") {
 			for (element in values()) {
 				check(element in set())
