@@ -507,44 +507,43 @@ class MutableBitSet32 internal constructor(private var storage: BitSet32) : Muta
 		return alreadyExisted
 	}
 
-	// In the future, make this more performant
 	override fun addAll(elements: Collection<Int>): Boolean {
-		var result = false
-
-		for (element in elements) {
-			if (add(element)) {
-				result = true
-			}
+		val other = when (elements) {
+			is BitSet32 -> elements
+			is MutableBitSet32 -> elements.storage
+			else -> BitSet32.of(elements)
 		}
 
-		return result
+		val previous = storage.value
+		storage += other
+
+		return previous != storage.value
 	}
 
-	// In the future, make this more performant
 	override fun removeAll(elements: Collection<Int>): Boolean {
-		var result = false
-
-		for (element in elements) {
-			if (remove(element)) {
-				result = true
-			}
+		val other = when (elements) {
+			is BitSet32 -> elements
+			is MutableBitSet32 -> elements.storage
+			else -> BitSet32.skippingOutOfRange(elements)
 		}
 
-		return result
+		val previous = storage.value
+		storage -= other
+
+		return previous != storage.value
 	}
 
-	// In the future, make this more performant
 	override fun retainAll(elements: Collection<Int>): Boolean {
-		var result = false
-
-		for (element in this) {
-			if (element !in elements) {
-				remove(element)
-				result = true
-			}
+		val other = when (elements) {
+			is BitSet32 -> elements
+			is MutableBitSet32 -> elements.storage
+			else -> BitSet32.skippingOutOfRange(elements)
 		}
 
-		return result
+		val previous = storage.value
+		storage = storage intersect other
+
+		return previous != storage.value
 	}
 
 	override fun clear() {
@@ -566,7 +565,7 @@ class MutableBitSet32 internal constructor(private var storage: BitSet32) : Muta
 		return storage == other
 	}
 
-	override fun toString() = storage.toString()
+	override fun toString(): String = storage.toString()
 
 	companion object {
 

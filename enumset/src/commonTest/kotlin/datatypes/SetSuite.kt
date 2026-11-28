@@ -747,6 +747,15 @@ fun SuiteDsl.testMutableSetValidity(
 			check(12 in set)
 			check(set.size == 2)
 		}
+
+		for (i in listOf(-1, maxSize, maxSize + 1, Int.MAX_VALUE, Int.MIN_VALUE)) {
+			test("Add an element that is out of range fails: $i") {
+				val set = create(emptyArray())
+				checkThrows<IllegalArgumentException> {
+					set.add(i)
+				}
+			}
+		}
 	}
 
 	suite("addAll") {
@@ -780,6 +789,28 @@ fun SuiteDsl.testMutableSetValidity(
 				check(set.addAll(addingSet()) == willBeAdded.isNotEmpty())
 				check(set.size == currentSize + willBeAdded.size)
 			}
+		}
+
+		for (i in listOf(-1, maxSize, maxSize + 1, Int.MAX_VALUE, Int.MIN_VALUE)) {
+			test("Add an element that is out of range fails: $i") {
+				val set = create(emptyArray())
+				checkThrows<IllegalArgumentException> {
+					set.addAll(listOf(i))
+				}
+			}
+		}
+
+		test("Self operation: addAll(this) causes no change") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(!set.addAll(set))
+			check(set.size == 3)
+		}
+
+		test("addAll with duplicates in collection") {
+			val set = create(emptyArray())
+			check(set.addAll(listOf(0, 0, maxSize - 1, maxSize - 1)))
+			check(set.size == 2)
+			check(0 in set && (maxSize - 1) in set)
 		}
 	}
 
@@ -851,6 +882,33 @@ fun SuiteDsl.testMutableSetValidity(
 				check(set.removeAll(removingSet()) == willBeRemoved.isNotEmpty())
 				check(set.size == currentSize - willBeRemoved.size)
 			}
+		}
+
+		test("Self operation: removeAll(this) clears the set") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(set.removeAll(set))
+			check(set.isEmpty())
+			check(!set.removeAll(set))
+		}
+
+		test("removeAll with duplicates in collection") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(set.removeAll(listOf(0, 0, 0)))
+			check(set.size == 2)
+			check(0 !in set)
+		}
+
+		test("removeAll with elements out of range") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(!set.removeAll(listOf(-1, maxSize, maxSize + 100, Int.MIN_VALUE, Int.MAX_VALUE)))
+			check(set.size == 3)
+			check(0 in set && (maxSize / 2) in set && (maxSize - 1) in set)
+
+			check(set.removeAll(listOf(0, -1, maxSize, 100)))
+			check(set.size == 2)
+			check(0 !in set)
+			check((maxSize / 2) in set)
+			check((maxSize - 1) in set)
 		}
 	}
 
@@ -959,6 +1017,40 @@ fun SuiteDsl.testMutableSetValidity(
 			check(!set.retainAll(setOf(5, 7, 9)))
 			check(!set.isEmpty())
 			check(set.size == 3)
+		}
+
+		test("Self operation: retainAll(this) causes no change") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(!set.retainAll(set))
+			check(set.size == 3)
+		}
+
+		test("retainAll with duplicates in collection") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(set.retainAll(listOf(maxSize / 2, maxSize / 2)))
+			check(set.size == 1)
+			check((maxSize / 2) in set)
+		}
+
+		test("retainAll with elements out of range") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			// When out-of-range elements are passed along with a subset of valid elements, only the valid subset is retained
+			check(set.retainAll(listOf(0, -1, maxSize, 100, Int.MIN_VALUE, Int.MAX_VALUE)))
+			check(set.size == 1)
+			check(0 in set)
+			check((maxSize / 2) !in set)
+			check((maxSize - 1) !in set)
+
+			// When all elements of the set are present along with out-of-range elements, no modification occurs
+			val set2 = create(arrayOf(0, maxSize - 1))
+			check(!set2.retainAll(listOf(0, maxSize - 1, -1, maxSize, 100)))
+			check(set2.size == 2)
+			check(0 in set2 && (maxSize - 1) in set2)
+
+			// When only out-of-range elements are passed, all elements are removed
+			val set3 = create(arrayOf(0, maxSize - 1))
+			check(set3.retainAll(listOf(-1, maxSize, maxSize + 100, Int.MIN_VALUE, Int.MAX_VALUE)))
+			check(set3.isEmpty())
 		}
 	}
 
