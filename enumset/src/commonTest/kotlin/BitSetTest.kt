@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, OpenSavvy and contributors.
+ * Copyright (c) 2025-2026, OpenSavvy and contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,9 +16,9 @@
 
 package opensavvy.enumset
 
+import opensavvy.enumset.datatypes.testBitSetValidity
 import opensavvy.enumset.datatypes.testEmptySetValidity
 import opensavvy.enumset.datatypes.testFullSetValidity
-import opensavvy.enumset.datatypes.testSetValidity
 import opensavvy.prepared.runner.testballoon.preparedSuite
 import opensavvy.prepared.suite.prepared
 
@@ -29,5 +29,5 @@ val BitSetTest by preparedSuite {
 
 	testEmptySetValidity("BitSet32", 32, emptySet)
 	testFullSetValidity("BitSet32", 32, fullSet)
-	testSetValidity("BitSet32", 32) { BitSet32.of(*it.toIntArray()) }
+	testBitSetValidity("BitSet32", 32) { BitSet32.of(*it.toIntArray()) }
 }

@@ -14,17 +14,21 @@
  * limitations under the License.
  */
 
-@file:OptIn(ExperimentalParameterizeApi::class)
+@file:OptIn(ExperimentalEnumSetApi::class)
 
 package opensavvy.enumset.datatypes
 
-import com.benwoodworth.parameterize.ExperimentalParameterizeApi
 import com.benwoodworth.parameterize.parameterOf
 import com.benwoodworth.parameterize.parameterize
+import opensavvy.enumset.BitSet
+import opensavvy.enumset.BitSet32
+import opensavvy.enumset.ExperimentalEnumSetApi
+import opensavvy.enumset.MutableBitSet32
 import opensavvy.prepared.suite.Prepared
 import opensavvy.prepared.suite.SuiteDsl
 import opensavvy.prepared.suite.TestDsl
 import opensavvy.prepared.suite.assertions.checkThrows
+import opensavvy.prepared.suite.assertions.log
 import opensavvy.prepared.suite.prepared
 import opensavvy.prepared.suite.random.nextInt
 import opensavvy.prepared.suite.random.random
@@ -135,6 +139,13 @@ fun SuiteDsl.testSetValidity(
 			check(!iter.hasNext())
 		}
 
+		test("next() should return sparse elements without hasNext()") {
+			val iter = create(arrayOf(5, 7)).iterator()
+
+			check(iter.next() == 5)
+			check(iter.next() == 7)
+		}
+
 		test("All the elements should be contained") {
 			for (element in values()) {
 				check(element in set())
@@ -157,6 +168,87 @@ fun SuiteDsl.testSetValidity(
 			create(Array(maxSize) { it })
 		}
 		testFullSetValidity(name, 32, set)
+	}
+
+	suite("Equals and hashCode") {
+		parameterize {
+			val itemCount by parameterOf(0, 1, 2, maxSize / 2, maxSize)
+
+			/**
+			 * A set of size `itemCount` with random items.
+			 *
+			 * This is a standard set, used as a control for this test.
+			 */
+			val hashSet by prepared {
+				val allItems = (0..<maxSize).toMutableList()
+				random.use { allItems.shuffle() }
+
+				val items = HashSet<Int>()
+				repeat(itemCount) {
+					items.add(allItems.removeLast())
+				}
+
+				items
+			}
+
+			/**
+			 * The test implementation we want to test, with the same content as `hashSet`.
+			 */
+			val testedSet by prepared {
+				create(hashSet().toTypedArray())
+			}
+
+			test("Equals") {
+				check(hashSet() == testedSet())
+				check(testedSet() == hashSet())
+				check(testedSet() == hashSet().toSet())
+			}
+
+			test("Equals: fast-paths") {
+				check(testedSet() == testedSet())
+				check(testedSet() == create(hashSet().toTypedArray()))
+				check(testedSet() == BitSet32.of(hashSet()))
+				check(testedSet() == MutableBitSet32(hashSet()))
+				check(!testedSet().equals(null))
+				check(!testedSet().equals(Any()))
+				check(!testedSet().equals("not a set"))
+			}
+
+			test("HashCode") {
+				check(hashSet().hashCode() == testedSet().hashCode())
+			}
+
+			if (itemCount > 0) {
+				test("Inequality: different sizes") {
+					val smallerSet = hashSet().toMutableSet()
+					val removed = smallerSet.first()
+					smallerSet.remove(removed)
+
+					check(testedSet() != smallerSet)
+					check(smallerSet != testedSet())
+				}
+
+				test("Inequality: non-Int elements") {
+					val stringSet = hashSet().map { it.toString() }.toSet()
+					check(testedSet() != stringSet)
+					check(stringSet != testedSet())
+				}
+			}
+
+			if (itemCount in 1..<maxSize) {
+				test("Inequality: same size, different elements") {
+					val allItems = (0..<maxSize).toSet()
+					val available = allItems - hashSet()
+					val modifiedSet = hashSet().toMutableSet()
+					val removed = modifiedSet.first()
+					modifiedSet.remove(removed)
+					modifiedSet.add(available.first())
+
+					check(testedSet() != modifiedSet)
+					check(modifiedSet != testedSet())
+				}
+			}
+		}
 	}
 }
 
@@ -197,6 +289,8 @@ fun SuiteDsl.testEmptySetValidity(
 	}
 
 	test("Elements out of bound should not be contained") {
+		check(-1 !in set())
+		check(-100 !in set())
 		check(maxSize !in set())
 		check(maxSize + 1 !in set())
 		check(maxSize + 2 !in set())
@@ -239,9 +333,376 @@ fun SuiteDsl.testFullSetValidity(
 	}
 
 	test("Elements out of bound should not be contained") {
+		check(-1 !in set())
+		check(-100 !in set())
 		check(maxSize !in set())
 		check(maxSize + 1 !in set())
 		check(maxSize + 2 !in set())
+	}
+}
+
+fun SuiteDsl.testBitSetValidity(
+	name: String,
+	maxSize: Int,
+	create: (Array<Int>) -> BitSet,
+) = suite("BitSet $name") {
+	testSetValidity(name, maxSize, create)
+
+	suite("plus operator (+)") {
+		test("Disjoint sets union") {
+			val a = create(arrayOf(0, 1))
+			val b = create(arrayOf(2, maxSize - 1))
+			val result = a + b
+			check(result == create(arrayOf(0, 1, 2, maxSize - 1)))
+			check(result.size == 4)
+		}
+
+		test("Overlapping sets union") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(maxSize / 4, maxSize / 2))
+			val result = a + b
+			check(result == create(arrayOf(0, maxSize / 4, maxSize / 2)))
+			check(result.size == 3)
+		}
+
+		test("Union with subset produces same set") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(maxSize / 4))
+			check(a + b == a)
+		}
+
+		test("Union with empty set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check(a + empty == a)
+			check(empty + a == a)
+			check(empty + empty == empty)
+		}
+
+		test("Union with full set") {
+			val full = create(Array(maxSize) { it })
+			val a = create(arrayOf(0, maxSize / 4))
+			check(a + full == full)
+			check(full + a == full)
+			check(full + full == full)
+		}
+
+		test("Commutativity") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			val b = create(arrayOf(maxSize / 4, (maxSize * 3) / 4, maxSize - 1))
+			check(a + b == b + a)
+		}
+
+		test("Self union (idempotence)") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			check(a + a == a)
+		}
+
+		test("Union with generic Set<Int>") {
+			val a = create(arrayOf(0, 1))
+			val b = setOf(2, maxSize - 1)
+			check(a + b == setOf(0, 1, 2, maxSize - 1))
+			check((a + b).size == 4)
+		}
+
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, maxSize / 2, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val addingSize by parameterOf(0, 1, 4)
+
+			val addingValues by prepared {
+				buildSetOfSize(addingSize, maxSize)
+			}
+
+			val addingSet by parameterOf(
+				prepared("set of any type") {
+					addingValues()
+				},
+				prepared("set of same type") {
+					create(addingValues().toTypedArray())
+				}
+			)
+
+			test("Adding $addingSize elements to a set of size $currentSize (${addingSet.name})") {
+				val set = set()
+				val result = log(set + addingSet())
+				val expected = log(set.toSet() + addingSet())
+
+				check(result == expected)
+				check(result.size == expected.size)
+			}
+		}
+	}
+
+	suite("minus operator (-)") {
+		test("Disjoint sets difference") {
+			val a = create(arrayOf(0, 1))
+			val b = create(arrayOf(2, maxSize - 1))
+			check(a - b == a)
+		}
+
+		test("Overlapping sets difference") {
+			val a = create(arrayOf(0, maxSize / 4, maxSize - 1))
+			val b = create(arrayOf(maxSize / 4, maxSize / 2))
+			check(a - b == create(arrayOf(0, maxSize - 1)))
+		}
+
+		test("Subtracting identical set produces empty set") {
+			val a = create(arrayOf(0, maxSize / 4, maxSize - 1))
+			check(a - a == create(emptyArray()))
+		}
+
+		test("Subtracting from empty set produces empty set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check(empty - a == empty)
+		}
+
+		test("Subtracting empty set produces original set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check(a - empty == a)
+		}
+
+		test("Subtracting full set produces empty set") {
+			val full = create(Array(maxSize) { it })
+			val a = create(arrayOf(0, maxSize / 4))
+			check(a - full == create(emptyArray()))
+		}
+
+		test("Subtracting from full set") {
+			val full = create(Array(maxSize) { it })
+			val result = full - create(arrayOf(0, maxSize - 1))
+			check(result.size == maxSize - 2)
+			check(0 !in result && (maxSize - 1) !in result)
+			check(1 in result && (maxSize - 2) in result)
+		}
+
+		test("Subtracting generic Set with out-of-range elements") {
+			val a = create(arrayOf(0, 1, 2))
+			val result = a - setOf(1, -1, maxSize, 100)
+			check(result == create(arrayOf(0, 2)))
+		}
+
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, maxSize / 2, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val removingSize by parameterOf(0, 1, 4)
+
+			val removingValues by prepared {
+				buildSetOfSize(removingSize, maxSize)
+			}
+
+			val removingSet by parameterOf(
+				prepared("set of any type") {
+					removingValues()
+				},
+				prepared("set of same type") {
+					create(removingValues().toTypedArray())
+				}
+			)
+
+			test("Removing $removingSize elements from a set of size $currentSize (${removingSet.name})") {
+				val set = set()
+				val result = set - removingSet()
+				val expected = set.toSet() - removingSet()
+
+				check(result == expected)
+				check(result.size == expected.size)
+			}
+		}
+	}
+
+	suite("intersect") {
+		test("Disjoint sets intersection is empty") {
+			val a = create(arrayOf(0, 1))
+			val b = create(arrayOf(2, maxSize - 1))
+			check((a intersect b) == create(emptyArray()))
+		}
+
+		test("Overlapping sets intersection") {
+			val a = create(arrayOf(0, maxSize / 4, maxSize - 1))
+			val b = create(arrayOf(maxSize / 4, maxSize / 2, maxSize - 1))
+			check((a intersect b) == create(arrayOf(maxSize / 4, maxSize - 1)))
+		}
+
+		test("Intersecting superset produces original set") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(0, maxSize / 4, maxSize / 2))
+			check((a intersect b) == a)
+		}
+
+		test("Intersecting with empty set produces empty set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check((a intersect empty) == empty)
+			check((empty intersect a) == empty)
+			check((empty intersect empty) == empty)
+		}
+
+		test("Intersecting with full set produces original set") {
+			val full = create(Array(maxSize) { it })
+			val a = create(arrayOf(0, maxSize - 1))
+			check((a intersect full) == a)
+			check((full intersect a) == a)
+			check((full intersect full) == full)
+		}
+
+		test("Commutativity") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			val b = create(arrayOf(maxSize / 4, (maxSize * 3) / 4, maxSize - 1))
+			check((a intersect b) == (b intersect a))
+		}
+
+		test("Self intersection (idempotence)") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			check((a intersect a) == a)
+		}
+
+		test("Intersecting generic Set with out-of-range elements") {
+			val a = create(arrayOf(0, 1, 2))
+			val result = a intersect setOf(1, 2, -1, maxSize, 100)
+			check(result == create(arrayOf(1, 2)))
+		}
+
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, maxSize / 2, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val retainingSize by parameterOf(0, 1, 4)
+
+			val retainingValues by prepared {
+				buildSetOfSize(retainingSize, maxSize)
+			}
+
+			val retainingSet by parameterOf(
+				prepared("set of any type") {
+					retainingValues()
+				},
+				prepared("set of same type") {
+					create(retainingValues().toTypedArray())
+				}
+			)
+
+			test("Retaining $retainingSize elements in a set of size $currentSize (${retainingSet.name})") {
+				val set = set()
+				val result = set intersect retainingSet()
+				val expected = set.toSet() intersect retainingSet()
+
+				check(result == expected)
+				check(result.size == expected.size)
+			}
+		}
+	}
+
+	suite("union") {
+		test("Disjoint sets union") {
+			val a = create(arrayOf(0, 1))
+			val b = create(arrayOf(2, maxSize - 1))
+			val result = a union b
+			check(result == create(arrayOf(0, 1, 2, maxSize - 1)))
+			check(result.size == 4)
+		}
+
+		test("Overlapping sets union") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(maxSize / 4, maxSize / 2))
+			val result = a union b
+			check(result == create(arrayOf(0, maxSize / 4, maxSize / 2)))
+			check(result.size == 3)
+		}
+
+		test("Union with subset produces same set") {
+			val a = create(arrayOf(0, maxSize / 4))
+			val b = create(arrayOf(maxSize / 4))
+			check((a union b) == a)
+		}
+
+		test("Union with empty set") {
+			val empty = create(emptyArray())
+			val a = create(arrayOf(0, maxSize / 4))
+			check((a union empty) == a)
+			check((empty union a) == a)
+			check((empty union empty) == empty)
+		}
+
+		test("Union with full set") {
+			val full = create(Array(maxSize) { it })
+			val a = create(arrayOf(0, maxSize / 4))
+			check((a union full) == full)
+			check((full union a) == full)
+			check((full union full) == full)
+		}
+
+		test("Commutativity") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			val b = create(arrayOf(maxSize / 4, (maxSize * 3) / 4, maxSize - 1))
+			check((a union b) == (b union a))
+		}
+
+		test("Self union (idempotence)") {
+			val a = create(arrayOf(1, maxSize / 4, maxSize / 2))
+			check((a union a) == a)
+		}
+
+		test("Union with generic Set<Int>") {
+			val a = create(arrayOf(0, 1))
+			val b = setOf(2, maxSize - 1)
+			val result = a union b
+			check(result == setOf(0, 1, 2, maxSize - 1))
+			check(result.size == 4)
+		}
+
+		test("Union with generic Iterable with out-of-range elements") {
+			val a = create(arrayOf(0, 1))
+			val b = listOf(2, -1, maxSize, 100)
+			val result = a union b
+			check(result == setOf(0, 1, 2, -1, maxSize, 100))
+			check(result.size == 6)
+		}
+
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, maxSize / 2, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val addingSize by parameterOf(0, 1, 4)
+
+			val addingValues by prepared {
+				buildSetOfSize(addingSize, maxSize)
+			}
+
+			val addingSet by parameterOf(
+				prepared("set of any type") {
+					addingValues()
+				},
+				prepared("set of same type") {
+					create(addingValues().toTypedArray())
+				}
+			)
+
+			test("Adding $addingSize elements to a set of size $currentSize (${addingSet.name})") {
+				val set = set()
+				val result = set union addingSet()
+				val expected = set.toSet() union addingSet()
+
+				check(result == expected)
+				check(result.size == expected.size)
+			}
+		}
 	}
 }
 
@@ -286,6 +747,15 @@ fun SuiteDsl.testMutableSetValidity(
 			check(12 in set)
 			check(set.size == 2)
 		}
+
+		for (i in listOf(-1, maxSize, maxSize + 1, Int.MAX_VALUE, Int.MIN_VALUE)) {
+			test("Add an element that is out of range fails: $i") {
+				val set = create(emptyArray())
+				checkThrows<IllegalArgumentException> {
+					set.add(i)
+				}
+			}
+		}
 	}
 
 	suite("addAll") {
@@ -319,6 +789,28 @@ fun SuiteDsl.testMutableSetValidity(
 				check(set.addAll(addingSet()) == willBeAdded.isNotEmpty())
 				check(set.size == currentSize + willBeAdded.size)
 			}
+		}
+
+		for (i in listOf(-1, maxSize, maxSize + 1, Int.MAX_VALUE, Int.MIN_VALUE)) {
+			test("Add an element that is out of range fails: $i") {
+				val set = create(emptyArray())
+				checkThrows<IllegalArgumentException> {
+					set.addAll(listOf(i))
+				}
+			}
+		}
+
+		test("Self operation: addAll(this) causes no change") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(!set.addAll(set))
+			check(set.size == 3)
+		}
+
+		test("addAll with duplicates in collection") {
+			val set = create(emptyArray())
+			check(set.addAll(listOf(0, 0, maxSize - 1, maxSize - 1)))
+			check(set.size == 2)
+			check(0 in set && (maxSize - 1) in set)
 		}
 	}
 
@@ -391,6 +883,33 @@ fun SuiteDsl.testMutableSetValidity(
 				check(set.size == currentSize - willBeRemoved.size)
 			}
 		}
+
+		test("Self operation: removeAll(this) clears the set") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(set.removeAll(set))
+			check(set.isEmpty())
+			check(!set.removeAll(set))
+		}
+
+		test("removeAll with duplicates in collection") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(set.removeAll(listOf(0, 0, 0)))
+			check(set.size == 2)
+			check(0 !in set)
+		}
+
+		test("removeAll with elements out of range") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(!set.removeAll(listOf(-1, maxSize, maxSize + 100, Int.MIN_VALUE, Int.MAX_VALUE)))
+			check(set.size == 3)
+			check(0 in set && (maxSize / 2) in set && (maxSize - 1) in set)
+
+			check(set.removeAll(listOf(0, -1, maxSize, 100)))
+			check(set.size == 2)
+			check(0 !in set)
+			check((maxSize / 2) in set)
+			check((maxSize - 1) in set)
+		}
 	}
 
 	suite("Iterator") {
@@ -442,6 +961,41 @@ fun SuiteDsl.testMutableSetValidity(
 	}
 
 	suite("retainAll") {
+		parameterize {
+			val currentSize by parameterOf(0, 1, 2, 12, maxSize - 1)
+
+			val set by prepared {
+				create(buildSetOfSize(currentSize, maxSize).toTypedArray())
+			}
+
+			val retainingSize by parameterOf(0, 1, 4)
+
+			val retainingValues by prepared {
+				buildSetOfSize(retainingSize, maxSize)
+			}
+
+			val retainingSet by parameterOf(
+				prepared("set of any type") {
+					retainingValues()
+				},
+				prepared("set of same type") {
+					create(retainingValues().toTypedArray())
+				}
+			)
+
+			test("Retaining $retainingSize elements in a set of size $currentSize (${retainingSet.name})") {
+				val set = set()
+
+				val willBeRemoved = set.filter { it !in retainingSet() }
+
+				check(set.retainAll(retainingSet()) == willBeRemoved.isNotEmpty())
+				check(set.size == currentSize - willBeRemoved.size)
+				for (element in set) {
+					check(element in retainingSet())
+				}
+			}
+		}
+
 		test("Remove all elements") {
 			val set = create(arrayOf(5, 7, 9))
 
@@ -463,6 +1017,80 @@ fun SuiteDsl.testMutableSetValidity(
 			check(!set.retainAll(setOf(5, 7, 9)))
 			check(!set.isEmpty())
 			check(set.size == 3)
+		}
+
+		test("Self operation: retainAll(this) causes no change") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(!set.retainAll(set))
+			check(set.size == 3)
+		}
+
+		test("retainAll with duplicates in collection") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			check(set.retainAll(listOf(maxSize / 2, maxSize / 2)))
+			check(set.size == 1)
+			check((maxSize / 2) in set)
+		}
+
+		test("retainAll with elements out of range") {
+			val set = create(arrayOf(0, maxSize / 2, maxSize - 1))
+			// When out-of-range elements are passed along with a subset of valid elements, only the valid subset is retained
+			check(set.retainAll(listOf(0, -1, maxSize, 100, Int.MIN_VALUE, Int.MAX_VALUE)))
+			check(set.size == 1)
+			check(0 in set)
+			check((maxSize / 2) !in set)
+			check((maxSize - 1) !in set)
+
+			// When all elements of the set are present along with out-of-range elements, no modification occurs
+			val set2 = create(arrayOf(0, maxSize - 1))
+			check(!set2.retainAll(listOf(0, maxSize - 1, -1, maxSize, 100)))
+			check(set2.size == 2)
+			check(0 in set2 && (maxSize - 1) in set2)
+
+			// When only out-of-range elements are passed, all elements are removed
+			val set3 = create(arrayOf(0, maxSize - 1))
+			check(set3.retainAll(listOf(-1, maxSize, maxSize + 100, Int.MIN_VALUE, Int.MAX_VALUE)))
+			check(set3.isEmpty())
+		}
+	}
+
+	suite("Mutation impact on equals and hashCode") {
+		test("Add element changes equality and hashCode") {
+			val mut = create(arrayOf(1, 2))
+			val original = setOf(1, 2)
+			val updated = setOf(1, 2, 3)
+
+			check(mut == original)
+			check(original == mut)
+			check(mut.hashCode() == original.hashCode())
+
+			mut.add(3)
+
+			check(mut != original)
+			check(original != mut)
+			check(mut == updated)
+			check(updated == mut)
+			check(mut.hashCode() == updated.hashCode())
+		}
+
+		test("Remove element changes equality and hashCode") {
+			val mut = create(arrayOf(1, 2, 3))
+			val target = setOf(1, 3)
+
+			mut.remove(2)
+
+			check(mut == target)
+			check(target == mut)
+			check(mut.hashCode() == target.hashCode())
+		}
+
+		test("Clear resets equality and hashCode") {
+			val mut = create(arrayOf(1, 2, 3))
+			mut.clear()
+
+			check(mut == emptySet<Int>())
+			check(emptySet<Int>() == mut)
+			check(mut.hashCode() == 0)
 		}
 	}
 }
